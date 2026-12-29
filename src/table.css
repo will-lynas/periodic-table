@@ -1,0 +1,134 @@
+.element {
+  /* Nine square rows plus a small separation above the detached block.
+     Leave room for practice controls; on very short screens allow scrolling. */
+  inline-size: min(100%, max(17rem, 200svh - 31.5rem));
+  margin-inline: auto;
+  container-type: inline-size;
+  --element-face: light-dark(#e3e9e1, #29372f);
+  --element-edge: light-dark(#bac7bd, #52655a);
+  --element-ink: light-dark(#244a3c, #e1ece4);
+  --element-muted: light-dark(#435f53, #b3c6b8);
+  --element-linked: light-dark(#dce5dc, #314238);
+  --element-hover: light-dark(#d0dfd3, #3b5144);
+  --element-blue: light-dark(#276784, #247092);
+  --element-blue-edge: light-dark(#184a61, #86c3db);
+  --element-focus: light-dark(#276784, #9bd6eb);
+  --element-correct: light-dark(#276049, #387a59);
+  --element-correct-edge: light-dark(#184533, #a5dabb);
+  --element-wrong: light-dark(#f0d9d4, #623b37);
+  --element-wrong-edge: light-dark(#8a382e, #eba9a0);
+  --element-wrong-ink: light-dark(#6f2d25, #ffe3dc);
+}
+
+.element__grid {
+  --element-gap: clamp(1px, .31cqi, 3px);
+  display: grid;
+  gap: var(--element-gap);
+  user-select: none;
+}
+
+.element__grid:focus-visible {
+  outline: 2px solid var(--element-focus);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.element__row {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(0, 1fr));
+  gap: var(--element-gap);
+}
+
+.element__row--offset { margin-block-start: clamp(3px, .9cqi, 9px); }
+
+.element__cell,
+.element__slot,
+.element__key {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  aspect-ratio: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  border-radius: clamp(1px, .33cqi, 4px);
+  line-height: 1;
+  color: var(--element-ink);
+}
+
+.element__cell {
+  background: var(--element-face);
+  /* Inset lines reserve no width from the narrow three-digit hit targets. */
+  box-shadow: inset 0 0 0 1px var(--element-edge);
+}
+
+.element__slot,
+.element__key {
+  color: var(--element-muted);
+  font-size: clamp(.5rem, 1.75cqi, .875rem);
+  font-weight: 650;
+}
+
+.element__slot {
+  background: var(--element-linked);
+  box-shadow: inset 0 0 0 1px var(--element-edge);
+}
+
+.element__number {
+  /* Compact glyphs keep three digits legible at 320px with the full grid in view. */
+  font: 700 clamp(.5625rem, 2.45cqi, 1.125rem)/1 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+}
+
+.element[data-mode='idle'] .element__cell { row-gap: clamp(0px, .4cqi - 1px, 3px); }
+
+.element[data-mode='idle'] .element__row:nth-child(n + 8) .element__cell {
+  background: var(--element-linked);
+}
+
+.element[data-mode='idle'] .element__number {
+  color: var(--element-muted);
+  font-size: clamp(.43125rem, 1.21cqi, .75rem);
+}
+
+.element__symbol {
+  font-size: clamp(.5rem, 2.12cqi, 1.3125rem);
+  font-weight: 680;
+}
+
+.element[data-mode='find'] .element__cell { cursor: pointer; }
+
+@media (hover: hover) {
+  .element[data-mode='find'] .element__cell:hover { background: var(--element-hover); }
+}
+
+.element__cell[data-preview] {
+  background: var(--element-hover);
+  box-shadow: inset 0 0 0 2px var(--element-focus);
+}
+
+.element .element__cell:is([data-target], [data-selected]) {
+  background: var(--element-blue);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--element-blue-edge);
+}
+
+.element[data-feedback] .element__cell[data-target] {
+  background: var(--element-correct);
+  box-shadow: inset 0 0 0 1px var(--element-correct-edge);
+}
+
+.element__cell[data-guess] {
+  background: var(--element-wrong);
+  color: var(--element-wrong-ink);
+  box-shadow: inset 0 0 0 1px var(--element-wrong-edge);
+}
+
+@media (forced-colors: active) {
+  .element__cell,
+  .element__slot { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .element__cell:is([data-target], [data-selected], [data-preview], [data-guess]) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

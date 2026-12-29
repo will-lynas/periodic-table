@@ -1,11 +1,29 @@
 <!doctype html>
 <html lang="en-GB">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <title>Periodic Table Practice</title>
-  <style>body{display:grid;place-items:center;min-height:100svh;margin:0;font:1rem system-ui}h1{font-size:1.35rem;font-weight:600}</style>
-</head>
-<body><h1>Periodic Table Practice</h1></body>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+    <meta name="color-scheme" content="light dark">
+    <base href="/">
+    <title>Periodic Table Practice</title>
+    <meta name="description" content="Practise naming and finding all 118 elements of the periodic table with spaced repetition.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Periodic Table Practice">
+    <meta property="og:description" content="Practise naming and finding all 118 elements of the periodic table with spaced repetition.">
+    <meta property="og:url" content="https://elements.lynas.dev/">
+    <link rel="canonical" href="https://elements.lynas.dev/">
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" sizes="16x16 32x32 48x48 64x64">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" sizes="any">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+    <link rel="stylesheet" href="./src/style.css">
+    <script type="module" src="./src/main.ts"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <h1 class="sr-only">Periodic Table Practice</h1>
+      <header class="site-header"></header>
+      <main id="trainer" aria-labelledby="screen-title"></main>
+      <noscript>Enable JavaScript to practise the periodic table.</noscript>
+    </div>
+  </body>
 </html>
