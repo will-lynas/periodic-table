@@ -2,6 +2,7 @@ import { elements, resolveElement, searchElements } from './elements.ts';
 import type { ChemicalElement } from './elements.ts';
 import { addFive, getDue, loadMode, loadProgress, nextDue, prepareProgressSave, recordAttempt, recoverProgress, saveMode, stopNewRound } from './engine.ts';
 import type { Mode, Progress } from './engine.ts';
+import { learningOrder } from './learning-order.ts';
 import { createTable } from './table.ts';
 import type { TableView } from './table.ts';
 import { renderStats } from './stats.ts';
@@ -186,27 +187,8 @@ function persist(previous: Progress, updated: Progress, complete: (session: Sess
   retry();
 }
 
-function learningOrder(unseen: readonly string[], direction: Mode) {
-  const shuffled = [...unseen];
-  for (let i = 0; i < shuffled.length - 1; i++) {
-    const j = i + Math.floor(Math.random() * (shuffled.length - i));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  // Read at enrolment, not when the page first opened. Never write the other deck.
-  let other: Progress;
-  try { other = loadProgress(direction === 'name' ? 'find' : 'name'); }
-  catch { return shuffled; } // A damaged deck must not block its healthy counterpart.
-  const recent = new Set([
-    ...Object.keys(other.cards).slice(-5),
-    ...Object.values(other.reviewElements ?? {}).slice(-5),
-  ]);
-  // Stable sort keeps each pool random. Defer recent prompts once overlap is unavoidable.
-  const priority = (code: string) => recent.has(code) ? 2 : Object.hasOwn(other.cards, code) ? 1 : 0;
-  return shuffled.sort((a, b) => priority(a) - priority(b));
-}
-
 function showIdle(progress: Progress, focus: boolean, now: Date) {
-  const unseen = [...elementCodes].filter(code => !Object.hasOwn(progress.cards, code));
+  const unseen = learningOrder.filter(code => !Object.hasOwn(progress.cards, code));
   const started = unseen.length < elementCodes.size;
   const count = Math.min(5, unseen.length);
   const due = nextDue(progress, elementCodes);
@@ -226,7 +208,7 @@ function showIdle(progress: Progress, focus: boolean, now: Date) {
       if (current().saving) return;
       const at = new Date();
       if (getDue(progress, at, elementCodes).length) return showNext();
-      persist(progress, addFive(progress, learningOrder(unseen, mode), at), owner => { delete owner.screen; });
+      persist(progress, addFive(progress, unseen, at), owner => { delete owner.screen; });
     });
     panel.append(controls(learn));
   }

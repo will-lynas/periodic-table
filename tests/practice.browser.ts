@@ -8,6 +8,7 @@ import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import type { Browser, BrowserContextOptions, Locator, Page } from 'playwright-core';
+import { addFive, recordAttempt } from '../src/engine.ts';
 
 let server: Server | undefined;
 let browser: Browser | undefined;
@@ -56,7 +57,7 @@ test.after(async () => {
   finally { if (server?.listening) await new Promise<void>(ok => server!.close(() => ok())); }
 });
 
-async function open(t: TestContext, options?: BrowserContextOptions) {
+async function open(t: TestContext, options?: BrowserContextOptions, draw = 0) {
   assert.ok(browser);
   const context = await browser.newContext({ viewport: { width: 1260, height: 820 }, ...options });
   const page = await context.newPage();
@@ -69,7 +70,7 @@ async function open(t: TestContext, options?: BrowserContextOptions) {
   page.setDefaultTimeout(2000);
   page.setDefaultNavigationTimeout(8000);
   await page.clock.setFixedTime(new Date('2026-05-03T12:00:00Z'));
-  await page.addInitScript(() => { Math.random = () => 0; });
+  await page.addInitScript(draw => { Math.random = () => draw; }, draw);
   assert.equal((await page.goto(origin, { waitUntil: 'domcontentloaded' }))?.status(), 200);
   return page;
 }
@@ -80,10 +81,13 @@ const heading = (p: Page, name: string | RegExp) => p.getByRole('heading', { nam
 const input = (p: Page) => p.getByRole('combobox', { name: 'Element', exact: true });
 const cell = (p: Page, number: number) => p.locator(`.table-tray [data-number="${number}"]`);
 const target = (p: Page) => p.locator('.table-tray [data-target="true"]');
+const atomicPrompt = (p: Page, number: number) => heading(p, `Atomic number ${number}`);
 const stage = (p: Page, count: number) => p.getByText(`New · ${count} remaining`, { exact: true });
 const recent = (p: Page) => p.getByRole('list', { name: 'Recent answers, oldest to newest' }).getByRole('listitem');
 const canvas = (p: Page) => p.locator('html').evaluate(el => getComputedStyle(el).backgroundColor);
-const stored = (p: Page, mode: 'name' | 'find') => p.evaluate(key => localStorage.getItem(key), `element-trainer:progress:v1:${mode}`);
+const progressKey = (mode: 'name' | 'find') => `element-trainer:progress:v1:${mode}`;
+const stored = (p: Page, mode: 'name' | 'find') => p.evaluate(key => localStorage.getItem(key), progressKey(mode));
+const firstBatch = ['hydrogen', 'oxygen', 'helium', 'carbon', 'gold'];
 async function snapshot(p: Page, mode: 'name' | 'find') {
   const bytes = await stored(p, mode);
   assert.ok(bytes);
@@ -136,7 +140,7 @@ test('Name it: preview, accessible prompt, invalid input, typed answer and persi
   assert.deepEqual(await table.boundingBox(), bounds);
   const submitBox = await button(page, 'Submit').boundingBox();
   const enrolled = await stored(page, 'name');
-  assert.equal(Object.keys((await snapshot(page, 'name')).cards).length, 5);
+  assert.deepEqual(Object.keys((await snapshot(page, 'name')).cards), firstBatch);
 
   await input(page).fill('????');
   await page.keyboard.press('Enter');
@@ -174,7 +178,7 @@ test('Name it: preview, accessible prompt, invalid input, typed answer and persi
   await focused(button(page, 'Next'));
   assert.deepEqual(Object.values((await snapshot(page, 'name')).reviewElements ?? {}), ['hydrogen']);
   await page.keyboard.press('Enter');
-  await page.getByText('Atomic number 2', { exact: true }).waitFor();
+  await atomicPrompt(page, 8).waitFor();
   assert.equal(await canvas(page), neutral);
   assert.deepEqual(await recent(page).allTextContents(), ['Newest: Correct']);
   const graded = await stored(page, 'name');
@@ -185,10 +189,10 @@ test('Name it: preview, accessible prompt, invalid input, typed answer and persi
   assert.equal(await statsTable.getByRole('rowheader').count(), 118);
   assert.match(await statsTable.getByRole('row', { name: /^Hydrogen / }).innerText(), /Learning/i);
   await page.goBack();
-  await page.getByText('Atomic number 2', { exact: true }).waitFor();
+  await atomicPrompt(page, 8).waitFor();
   assert.deepEqual(await recent(page).allTextContents(), ['Newest: Correct']);
   await page.reload();
-  await page.getByText('Atomic number 2', { exact: true }).waitFor();
+  await atomicPrompt(page, 8).waitFor();
   assert.equal(await recent(page).count(), 0);
   assert.equal(await stored(page, 'name'), graded);
   assert.equal(await stored(page, 'find'), null);
@@ -203,12 +207,15 @@ test('Find it: picks require confirmation, support repick and Escape, save a rea
   await input(page).waitFor();
   const nameDeck = await stored(page, 'name');
   await button(page, 'Find it').click();
+  await page.evaluate(() => { Math.random = () => 0.99; });
   await start(page);
-  await heading(page, 'Find Carbon').waitFor();
   await stage(page, 5).waitFor();
+  assert.deepEqual(Object.keys((await snapshot(page, 'find')).cards), firstBatch,
+    'Find must start with the same elements even with an active Name batch and a different random draw');
+  await heading(page, 'Find Hydrogen').waitFor();
   assert.equal(await input(page).count(), 0);
-  assert.equal((await cell(page, 6).innerText()).trim(), '6');
-  assert.doesNotMatch(await page.locator('.table-tray').ariaSnapshot(), /Carbon|Helium/);
+  assert.equal((await cell(page, 1).innerText()).trim(), '1');
+  assert.doesNotMatch(await page.locator('.table-tray').ariaSnapshot(), /Hydrogen|Helium/);
   const before = await stored(page, 'find');
   const neutral = await canvas(page);
   assert.ok(before);
@@ -225,50 +232,95 @@ test('Find it: picks require confirmation, support repick and Escape, save a rea
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
   await ungraded(page, before);
-  await cell(page, 6).click();
-  await page.getByText('Atomic number 6 selected', { exact: true }).waitFor();
+  await cell(page, 8).click();
+  await page.getByText('Atomic number 8 selected', { exact: true }).waitFor();
   await ungraded(page, before);
   await page.keyboard.press('Escape');
   await button(page, 'Confirm').waitFor({ state: 'hidden' });
   await ungraded(page, before);
-  await cell(page, 6).click();
+  await cell(page, 1).click();
   await button(page, 'Cancel').click();
   await button(page, 'Confirm').waitFor({ state: 'hidden' });
   await ungraded(page, before);
-  await cell(page, 6).click();
+  await cell(page, 1).click();
   await cell(page, 2).click();
   await page.getByText('Atomic number 2 selected', { exact: true }).waitFor();
   await ungraded(page, before);
   await button(page, 'Confirm').click();
-  await heading(page, /^Not quite: Carbon/).waitFor();
-  await page.getByText('Atomic number 6', { exact: true }).waitFor();
+  await heading(page, /^Not quite: Hydrogen/).waitFor();
+  await page.getByText('Atomic number 1', { exact: true }).waitFor();
   await page.getByText(/You chose Helium/).waitFor();
   assert.notEqual(await canvas(page), neutral);
-  assert.equal(await target(page).getAttribute('data-number'), '6');
+  assert.equal(await target(page).getAttribute('data-number'), '1');
   const wrong = await snapshot(page, 'find');
   assert.equal(wrong.reviewLog?.length, 1);
-  assert.deepEqual(Object.values(wrong.reviewElements ?? {}), ['carbon']);
-  assert.ok(wrong.cards.carbon.last_review);
+  assert.deepEqual(Object.values(wrong.reviewElements ?? {}), ['hydrogen']);
+  assert.ok(wrong.cards.hydrogen.last_review);
   assert.equal(await stored(page, 'name'), nameDeck);
   await page.keyboard.press('Enter');
-  await heading(page, 'Find Nitrogen').waitFor();
+  await heading(page, 'Find Oxygen').waitFor();
   assert.deepEqual(await recent(page).allTextContents(), ['Newest: Incorrect']);
-  await cell(page, 7).click();
+  await cell(page, 8).click();
   await page.keyboard.press('Enter');
-  await heading(page, /^Correct: Nitrogen/).waitFor();
+  await heading(page, /^Correct: Oxygen/).waitFor();
   const graded = await stored(page, 'find');
   await page.reload();
-  await heading(page, 'Find Oxygen').waitFor();
+  await heading(page, 'Find Helium').waitFor();
   assert.equal(await button(page, 'Find it').getAttribute('aria-pressed'), 'true');
   assert.equal(await stored(page, 'find'), graded);
   await button(page, 'Give up for now').click();
   await button(page, 'Learn 5 more').waitFor();
-  assert.deepEqual(Object.keys((await snapshot(page, 'find')).cards), ['carbon', 'nitrogen']);
+  const stopped = await snapshot(page, 'find');
+  assert.deepEqual(Object.keys(stopped.cards), ['hydrogen', 'oxygen']);
+  assert.equal(await stored(page, 'name'), nameDeck);
+  await button(page, 'Learn 5 more').click();
+  await heading(page, 'Find Helium').waitFor();
+  const restarted = await snapshot(page, 'find');
+  assert.deepEqual(Object.keys(restarted.cards), [...firstBatch, 'nitrogen', 'silver']);
+  assert.deepEqual(restarted.cards.hydrogen, stopped.cards.hydrogen);
+  assert.deepEqual(restarted.cards.oxygen, stopped.cards.oxygen);
+  assert.deepEqual(restarted.reviewLog, stopped.reviewLog);
+  assert.deepEqual(restarted.reviewElements, stopped.reviewElements);
   assert.equal(await stored(page, 'name'), nameDeck);
   await button(page, 'Name it').click();
   await page.getByText('Atomic number 1', { exact: true }).waitFor();
   await stage(page, 5).waitFor();
 });
+
+for (const [draw, first, second] of [[0, 6, 8], [0.99, 8, 6]] as const) {
+  test(`Review draw ${draw} takes priority, then resumes the saved batch in its original order`, async t => {
+    const page = await open(t, undefined, draw);
+    const enrolled = addFive({ version: 1, cards: {} }, ['zinc', 'oxygen', 'helium', 'carbon', 'hydrogen'],
+      new Date('2026-04-29T12:00:00Z'));
+    const carbon = recordAttempt(enrolled, 'carbon', true, new Date('2026-04-29T12:05:00Z'));
+    const oxygen = recordAttempt(carbon, 'oxygen', false, new Date('2026-05-03T11:30:00Z'));
+    const saved = recordAttempt(oxygen, 'hydrogen', true, new Date('2026-05-03T11:45:00Z'));
+    const bytes = JSON.stringify(saved);
+    await page.evaluate(([key, bytes]) => localStorage.setItem(key, bytes), [progressKey('name'), bytes]);
+    await page.reload();
+
+    await page.getByText('Review · 2 due', { exact: true }).waitFor();
+    await atomicPrompt(page, first).waitFor();
+    assert.equal(await stored(page, 'name'), bytes, 'Opening a saved deck must not rewrite it');
+    await button(page, 'Don’t know').click();
+    await button(page, 'Next').click();
+    await page.getByText('Review · 1 due', { exact: true }).waitFor();
+    await atomicPrompt(page, second).waitFor();
+    await button(page, 'Don’t know').click();
+    await button(page, 'Next').click();
+    await stage(page, 2).waitFor();
+    await atomicPrompt(page, 30).waitFor(); // Zinc was enrolled ahead of Helium.
+
+    const afterReviews = await stored(page, 'name');
+    await page.reload();
+    await atomicPrompt(page, 30).waitFor();
+    assert.equal(await stored(page, 'name'), afterReviews);
+    await button(page, 'Don’t know').click();
+    await button(page, 'Next').click();
+    await stage(page, 1).waitFor();
+    await atomicPrompt(page, 2).waitFor();
+  });
+}
 
 for (const [width, height, colorScheme] of [[320, 620, 'dark'], [390, 760, 'light']] as const) {
   test(`${width}px ${colorScheme} touch: the full table and actions fit without moving across recall and reveal`, async t => {
@@ -295,12 +347,12 @@ for (const [width, height, colorScheme] of [[320, 620, 'dark'], [390, 760, 'ligh
     await button(page, 'Next').tap();
     await input(page).waitFor();
     await button(page, 'Don’t know').tap();
-    await heading(page, /^Skipped: Helium/).waitFor();
+    await heading(page, /^Skipped: Oxygen/).waitFor();
     assert.equal(await canvas(page), neutral);
     assert.deepEqual(await recent(page).allTextContents(), ['Incorrect', 'Newest: Skipped']);
     await button(page, 'Find it').tap();
     await start(page, true);
-    await heading(page, 'Find Carbon').waitFor();
+    await heading(page, 'Find Hydrogen').waitFor();
     const before = await stored(page, 'find');
     assert.deepEqual(await table.boundingBox(), original);
     await cell(page, 118).tap();
