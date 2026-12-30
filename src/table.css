@@ -56,6 +56,10 @@
 }
 
 .element__cell {
+  /* Reserve the symbol row even while the answer is hidden. */
+  --symbol-size: clamp(.5rem, 2.12cqi, 1.3125rem);
+  grid-template-rows: auto var(--symbol-size);
+  row-gap: clamp(0px, .4cqi - 1px, 3px);
   background: var(--element-face);
   /* Inset lines reserve no width from the narrow three-digit hit targets. */
   box-shadow: inset 0 0 0 1px var(--element-edge);
@@ -75,24 +79,31 @@
 
 .element__number {
   /* Compact glyphs keep three digits legible at 320px with the full grid in view. */
-  font: 700 clamp(.5625rem, 2.45cqi, 1.125rem)/1 Arial, sans-serif;
+  font: 700 clamp(.5625rem, 1.21cqi, .75rem)/1 Arial, sans-serif;
   font-variant-numeric: tabular-nums;
   letter-spacing: -.035em;
 }
 
-.element[data-mode='idle'] .element__cell { row-gap: clamp(0px, .4cqi - 1px, 3px); }
+/* On narrow screens the two rows share a square as small as 15.5px. */
+@container (max-width: 24rem) {
+  .element__cell {
+    --symbol-size: max(.4375rem, 2.12cqi);
+    grid-template-rows: .5rem var(--symbol-size);
+    row-gap: 0;
+  }
+  .element__number { transform: scale(.92, .8); }
+}
 
-.element[data-mode='idle'] .element__row:nth-child(n + 8) .element__cell {
+:where([data-mode='idle'], [data-feedback]) :where(.element__row:nth-child(n + 8)) .element__cell {
   background: var(--element-linked);
 }
 
-.element[data-mode='idle'] .element__number {
+:where([data-mode='idle'], [data-feedback]) .element__cell:not([data-target], [data-guess]) .element__number {
   color: var(--element-muted);
-  font-size: clamp(.43125rem, 1.21cqi, .75rem);
 }
 
 .element__symbol {
-  font-size: clamp(.5rem, 2.12cqi, 1.3125rem);
+  font-size: var(--symbol-size);
   font-weight: 680;
 }
 

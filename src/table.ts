@@ -41,6 +41,7 @@ export function createTable(options: TableOptions = {}): {
 } {
   const onPick = !options.target && !options.feedback ? options.onPick : undefined;
   const mode = onPick ? 'find' : options.feedback ? 'feedback' : options.target ? 'name' : 'idle';
+  const showSymbols = mode === 'idle' || mode === 'feedback';
   const element = document.createElement('div');
   element.className = 'element';
   element.dataset.mode = mode;
@@ -96,14 +97,14 @@ export function createTable(options: TableOptions = {}): {
         node.setAttribute('aria-selected', 'false');
         node.addEventListener('click', () => onPick(code));
       }
-      if (mode === 'idle' || mode === 'find' || target || guess) {
+      if (mode !== 'name' || target) {
         const numberLabel = document.createElement('span');
         numberLabel.className = 'element__number';
         numberLabel.textContent = String(number);
         node.append(numberLabel);
-        node.setAttribute('aria-label', mode === 'idle' ? `${name}, atomic number ${number}, ${symbol}` : `Atomic number ${number}`);
+        node.setAttribute('aria-label', showSymbols ? `${name}, atomic number ${number}, ${symbol}` : `Atomic number ${number}`);
       }
-      if (mode === 'idle') {
+      if (showSymbols) {
         const symbolLabel = document.createElement('span');
         symbolLabel.className = 'element__symbol';
         symbolLabel.textContent = symbol;

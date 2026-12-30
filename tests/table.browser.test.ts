@@ -137,8 +137,36 @@ test('idle shows all 118 symbols and numbers in the standard square-cell layout'
   if (screenshots) await page.screenshot({ path: `${screenshots}/table-idle-1260.png` });
 });
 
-test('Name it masks everything but the blue target number; feedback reveals only marked numbers', async t => {
+for (const width of [320, 390, 1260]) {
+  test(`${width}px: numbers stay in their filled-table positions in both modes and on reveal`, async t => {
+    const page = await open(t, { viewport: { width, height: 820 }, isMobile: width < 600 });
+    const positions = () => page.locator('.element__number').evaluateAll(labels => Object.fromEntries(labels.map(label => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const { x, y, width, height } = range.getBoundingClientRect();
+      return [label.textContent, { x, y, width, height }];
+    })));
+    await mount(page);
+    const full = await positions();
+    assert.equal(Object.keys(full).length, 118);
+    await mount(page, { target: 'helium' });
+    assert.deepEqual(await positions(), { 2: full[2] });
+    await mount(page, {}, true);
+    assert.deepEqual(await positions(), full);
+    await mount(page, { target: 'helium', feedback: 'correct' });
+    assert.deepEqual(await positions(), full);
+  });
+}
+
+test('Name it masks everything but the target number; every reveal restores the entire table', async t => {
   const page = await open(t);
+  await mount(page);
+  const full = await visibleLabels(page);
+  const labels = await page.locator('.table-tray').ariaSnapshot();
+  async function checkReveal() {
+    assert.deepEqual(await visibleLabels(page), full);
+    assert.equal(await page.locator('.table-tray').ariaSnapshot(), labels);
+  }
   await mount(page, { target: 'oganesson' });
   assert.deepEqual((await visibleLabels(page)).filter(Boolean), ['118']);
   assert.equal(await cell(page, 118).getAttribute('data-target'), 'true');
@@ -148,17 +176,15 @@ test('Name it masks everything but the blue target number; feedback reveals only
   if (screenshots) await page.screenshot({ path: `${screenshots}/table-name-1260.png` });
 
   await mount(page, { target: 'oganesson', guess: 'helium', feedback: 'incorrect' });
-  assert.deepEqual((await visibleLabels(page)).filter(Boolean).sort(), ['118', '2']);
+  await checkReveal();
   assert.equal(await cell(page, 118).getAttribute('data-target'), 'true');
   assert.equal(await cell(page, 2).getAttribute('data-guess'), 'true');
   assert.equal(new Set(await Promise.all([background(3), background(2), background(118)])).size, 3);
-  await quietLabels(page);
-
   await mount(page, { target: 'iron', guess: 'iron', feedback: 'correct' });
-  assert.deepEqual((await visibleLabels(page)).filter(Boolean), ['26']);
+  await checkReveal();
   assert.equal(await page.locator('[data-guess]').count(), 0);
   await mount(page, { target: 'roentgenium', feedback: 'skipped' });
-  assert.deepEqual((await visibleLabels(page)).filter(Boolean), ['111']);
+  await checkReveal();
 });
 
 test('Find it previews without picking, uses Space or Enter to pick, then lets a fresh Enter confirm', async t => {
